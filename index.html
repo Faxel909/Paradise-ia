@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#f7f4ef">
-<title>Paradise · Chat 0.3.1</title>
+<title>Paradise · Chat 0.3.2</title>
 <style>
 :root{--bg:#f7f4ef;--panel:#fffdfa;--ink:#302d2a;--muted:#817a72;--accent:#8d9fbd;--accent-dark:#526987;--user:#e7edf5;--line:#e9e2d9;--ok:#47775b;--warn:#9b6b28}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center}
@@ -31,7 +31,7 @@ input:focus{border-color:var(--accent)}button{cursor:pointer}#send{border:0;bord
 <div class="app">
 <header>
   <div class="avatar">P</div>
-  <div class="headcopy"><h1>Paradise</h1><p>Asistente en aprendizaje · versión 0.3.1</p></div>
+  <div class="headcopy"><h1>Paradise</h1><p>Asistente en aprendizaje · versión 0.3.2</p></div>
   <div class="tools">
     <button class="tool" id="memoryBtn" type="button">Memoria</button>
     <button class="tool" id="resetBtn" type="button">Nuevo chat</button>
@@ -53,18 +53,24 @@ input:focus{border-color:var(--accent)}button{cursor:pointer}#send{border:0;bord
 const $ = id => document.getElementById(id);
 const chat=$('chat'), form=$('form'), input=$('message'), loadBtn=$('loadBtn');
 const MODEL_ID='Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
-const MEM_KEY='paradise_memory_v03', CHAT_KEY='paradise_chat_v03';
+const MEM_KEY='paradise_memory_v03', CHAT_KEY='paradise_chat_v03', CONTEXT_KEY='paradise_context_v032';
 const emptyMemory={userName:'',facts:[],likes:[],dislikes:[],messages:0};
 function load(key,fallback){try{const v=localStorage.getItem(key);return v?JSON.parse(v):structuredClone(fallback)}catch{return structuredClone(fallback)}}
-let memory=load(MEM_KEY,emptyMemory), history=load(CHAT_KEY,[]), engine=null, busy=false;
+let memory=load(MEM_KEY,emptyMemory), history=load(CHAT_KEY,[]), contextHistory=load(CONTEXT_KEY,history.slice(-8)), engine=null, busy=false;
+if(!memory || typeof memory!=='object')memory=structuredClone(emptyMemory);
+if(!Array.isArray(history))history=[];
+if(!Array.isArray(contextHistory))contextHistory=history.slice(-8);
+if(!Array.isArray(memory.facts))memory.facts=[];
+if(!Array.isArray(memory.likes))memory.likes=[];
+if(!Array.isArray(memory.dislikes))memory.dislikes=[];
 // Migración defensiva: evita conservar nombres que en realidad eran preguntas/frases.
 if(typeof memory.userName!=='string' || memory.userName.length>26 || /[?:!.,:]/.test(memory.userName) || /\b(que|como|pod[eé]s|puedes|hacer|paradise)\b/i.test(memory.userName) || normSafeName(memory.userName)==='como'){memory.userName='';save()}
 function normSafeName(s){return String(s||'').toLocaleLowerCase('es-AR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()}
-function save(){try{localStorage.setItem(MEM_KEY,JSON.stringify(memory));localStorage.setItem(CHAT_KEY,JSON.stringify(history.slice(-80)))}catch{}}
-function addMessage(who,text,persist=true){const wrap=document.createElement('div');wrap.className='message '+who;const label=document.createElement('span');label.className='label';label.textContent=who==='user'?'Vos':'Paradise';const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=text;wrap.append(label,bubble);chat.append(wrap);chat.scrollTop=chat.scrollHeight;if(persist){history.push({who,text});save()}}
+function save(){try{localStorage.setItem(MEM_KEY,JSON.stringify(memory));localStorage.setItem(CHAT_KEY,JSON.stringify(history.slice(-80)));localStorage.setItem(CONTEXT_KEY,JSON.stringify(contextHistory.slice(-10)))}catch{}}
+function addMessage(who,text,persist=true){const wrap=document.createElement('div');wrap.className='message '+who;const label=document.createElement('span');label.className='label';label.textContent=who==='user'?'Vos':'Paradise';const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=text;wrap.append(label,bubble);chat.append(wrap);chat.scrollTop=chat.scrollHeight;if(persist){const item={who,text};history.push(item);contextHistory.push(item);contextHistory=contextHistory.slice(-10);save()}}
 function status(title,detail){$('stateTitle').textContent=title;$('stateText').textContent=detail}
 function norm(s){return s.toLocaleLowerCase('es-AR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()}
-function uniquePush(arr,value){if(value&&!arr.some(x=>norm(x)===norm(value)))arr.push(value)}
+function uniquePush(arr,value,limit=30){if(value&&!arr.some(x=>norm(x)===norm(value))){arr.push(value);if(arr.length>limit)arr.splice(0,arr.length-limit)}}
 function isQuestion(raw){
  const t=norm(raw);
  return /[?¿]/.test(raw) || /^(que|quien|quienes|como|cuando|donde|por que|para que|cual|cuales|cuanto|cuanta|cuantos|cuantas|te gusta|te encanta|sabes|podes|puedes|podrias|podrias|me podes|me puedes)\b/.test(t);
@@ -100,7 +106,7 @@ function deterministic(raw){
  if(/^(como estas|como andas)$/.test(t))return '¡Acá estoy, lista para charlar! 😄 Todavía estoy en desarrollo, pero vamos mejorando de a poquito.';
  const learned=learn(raw);if(learned)return learned;
  if(t.includes('que recordas')||t.includes('que recuerdas')||t.includes('que sabes de mi')||t==='memoria')return '¡Esto es lo que recuerdo! 😊\n'+memoryText();
- if(t.includes('olvida todo')||t.includes('borra tu memoria')){memory=structuredClone(emptyMemory);save();return 'Borré los recuerdos guardados. El historial del chat no se borra.'}
+ if(t.includes('olvida todo')||t.includes('borra tu memoria')){memory=structuredClone(emptyMemory);contextHistory=[];save();return 'Borré los recuerdos y el contexto de conversaciones anteriores. Los mensajes que ves en este chat no se borran.'}
  if(t.includes('hora'))return 'En tu dispositivo son las '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+'.';
  if(t.includes('fecha')||t.includes('que dia es hoy'))return 'Hoy es '+new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'.';
  const mm=raw.match(/(?:cu[aá]nto es|cu[aá]nto da|calcul[aá]|resolv[eé])\s+(.+?)\??$/i);
@@ -108,7 +114,7 @@ function deterministic(raw){
  if(/^\s*[\d\s()+\-*/.,×÷]+\s*$/.test(raw)){const n=calculate(raw);if(n!==null)return 'El resultado es '+n+'. 🧮'}
  return null;
 }
-function systemPrompt(){return `Sos Paradise, una asistente virtual en desarrollo que funciona en el navegador del usuario. Tu nombre es Paradise; no confundas el nombre del usuario con preguntas sobre tus funciones. Tu personalidad inicial es extrovertida, habladora, cálida y entusiasta, en español rioplatense natural. Respondé con claridad, sin fingir ser humana ni tener conciencia o sentimientos reales. No inventes recuerdos ni digas que guardaste algo si no aparece en la memoria. Una pregunta del usuario no es una orden para guardar información. No afirmes que podés navegar por Internet, controlar el teléfono o aprender autónomamente: no tenés esas funciones. Si te preguntan qué podés hacer, describí solamente estas funciones reales: conversar con el modelo local cargado, recordar datos explícitos, mostrar memoria, hacer cálculos aritméticos básicos y decir fecha/hora. Si no sabés algo, decilo.\nMEMORIA DEL USUARIO:\n${memoryText()}\nRespondé de forma útil y no demasiado extensa.`}
+function systemPrompt(){return `Sos Paradise, una asistente virtual en desarrollo. Tu personalidad es extrovertida, cálida y entusiasta, pero hablás de forma natural y variada en español rioplatense. Respondé primero a la pregunta concreta; evitá empezar siempre con «¡Claro!» o «¡Por supuesto!». Usá frases completas, gramática correcta y palabras precisas. No repitas la pregunta. Para explicar conceptos, definí el término y distinguí significados si es ambiguo. En temas de biología, salud o sexualidad, respondé con naturalidad, respeto y enfoque educativo; no confundas conceptos relacionados. Si no sabés algo o no estás segura, reconocelo en vez de inventar. No mezcles recuerdos personales con una explicación general salvo que sean relevantes. No inventes recuerdos ni afirmes haber guardado algo si no está en la memoria. Una pregunta no es una orden para guardar información. No finjas ser humana ni tener conciencia. No afirmes que podés navegar por Internet ni controlar el teléfono: todavía no tenés esas funciones.\nMEMORIA PERSONAL EXPLÍCITA:\n${memoryText()}\nMantené continuidad con los mensajes recientes, pero no conviertas cada detalle en un recuerdo permanente. Preferí respuestas claras de 2 a 5 oraciones, salvo que la pregunta requiera más detalle.`}
 async function loadAI(){
  if(engine||busy)return;busy=true;loadBtn.disabled=true;loadBtn.textContent='Cargando...';$('progress').style.display='block';$('bar').style.width='0%';
  try{
@@ -127,9 +133,9 @@ async function send(raw){
  if(!engine){addMessage('paradise','Todavía no cargué el modelo de IA local. Tocá «Cargar IA» arriba. Tus mensajes y recuerdos siguen guardados.');return}
  busy=true;input.disabled=true;$('send').disabled=true;status('Paradise está pensando','Procesando en el dispositivo…');
  try{
-  const recent=history.slice(-12).map(m=>({role:m.who==='user'?'user':'assistant',content:m.text}));
+  const recent=contextHistory.slice(-8).map(m=>({role:m.who==='user'?'user':'assistant',content:String(m.text).slice(0,900)}));
   const messages=[{role:'system',content:systemPrompt()},...recent];
-  const result=await engine.chat.completions.create({messages,temperature:0.7,top_p:0.9,max_tokens:350});
+  const result=await engine.chat.completions.create({messages,temperature:0.55,top_p:0.85,max_tokens:260});
   const reply=result.choices?.[0]?.message?.content?.trim()||'No pude generar una respuesta esta vez.';
   addMessage('paradise',reply);
  }catch(e){const msg=String(e.message||e);if(/GPUBuffer|mapAsync|external Instance|device lost|device was lost/i.test(msg)){engine=null;loadBtn.disabled=false;loadBtn.textContent='Cargar IA';status('Se perdió la conexión con la GPU','La IA local necesita reiniciarse. Tus recuerdos siguen guardados.')}addMessage('paradise','Tuve un problema al generar la respuesta: '+msg.slice(0,180)+(engine?'':'\nLa IA local se desconectó. Podés recargar la página e intentar cargarla otra vez.'))}
@@ -137,9 +143,9 @@ async function send(raw){
 }
 $('loadBtn').addEventListener('click',loadAI);
 $('memoryBtn').addEventListener('click',()=>addMessage('paradise','Esto es lo que tengo guardado en mi memoria local:\n'+memoryText()));
-$('resetBtn').addEventListener('click',()=>{if(!confirm('¿Empezar un chat nuevo? Los recuerdos se conservan.'))return;history=[];chat.innerHTML='';save();addMessage('paradise','¡Nueva charla! Mis recuerdos siguen conmigo. 💙')});
+$('resetBtn').addEventListener('click',()=>{if(!confirm('¿Empezar un chat nuevo? Los recuerdos y un pequeño contexto reciente se conservan.'))return;history=[];chat.innerHTML='';save();addMessage('paradise','¡Nueva charla! Conservo mis recuerdos y parte del contexto anterior. 💙',false)});
 form.addEventListener('submit',e=>{e.preventDefault();const v=input.value.trim();if(!v)return;input.value='';send(v)});
-if(history.length)history.forEach(m=>addMessage(m.who,m.text,false));else addMessage('paradise','¡Holaaa! 😄 Soy Paradise 0.3.1. Primero tocá «Cargar IA» para descargar e iniciar el modelo local. La primera vez necesitás Internet; después vamos a comprobar qué puede conservar el navegador.');
+if(history.length)history.forEach(m=>addMessage(m.who,m.text,false));else addMessage('paradise','¡Holaaa! 😄 Soy Paradise 0.3.2. Primero tocá «Cargar IA» para descargar e iniciar el modelo local. La primera vez necesitás Internet; después vamos a comprobar qué puede conservar el navegador.');
 status('IA local sin cargar','Primera descarga: requiere Internet y espacio libre.');
 </script>
 </body>
