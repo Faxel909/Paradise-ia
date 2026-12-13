@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#f7f4ef">
-<title>Paradise · Chat 0.4.2 experimental</title>
+<title>Paradise · Chat 0.4.3</title>
 <style>
 :root{--bg:#f7f4ef;--panel:#fffdfa;--ink:#302d2a;--muted:#817a72;--accent:#8d9fbd;--accent-dark:#526987;--user:#e7edf5;--line:#e9e2d9;--ok:#47775b;--warn:#9b6b28}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center}
@@ -31,7 +31,7 @@ input:focus{border-color:var(--accent)}button{cursor:pointer}#send{border:0;bord
 <div class="app">
 <header>
   <div class="avatar">P</div>
-  <div class="headcopy"><h1>Paradise</h1><p>Asistente en aprendizaje · versión 0.4.2 experimental</p></div>
+  <div class="headcopy"><h1>Paradise</h1><p>Asistente en aprendizaje · versión 0.4.3</p></div>
   <div class="tools">
     <button class="tool" id="memoryBtn" type="button">Memoria</button>
     <button class="tool" id="resetBtn" type="button">Nuevo chat</button>
@@ -129,6 +129,10 @@ Respondé a la intención concreta del usuario. Explicá con claridad y precisi�
 La siguiente información es memoria personal del usuario; usala solo cuando sea relevante para la conversación.
 ${memoryText()}`;
 }
+function isInvalidEngineError(error){
+ const msg=String(error?.message||error||'');
+ return /already been disposed|disposed|deleted object|Cannot pass deleted object|Tokenizer\*|GPUBuffer|mapAsync|external Instance|device lost|device was lost|device\.lost/i.test(msg);
+}
 async function loadAI(){
  if(engine||busy)return;busy=true;loadBtn.disabled=true;loadBtn.textContent='Cargando...';$('progress').style.display='block';$('bar').style.width='0%';
  try{
@@ -138,7 +142,7 @@ async function loadAI(){
   engine=await CreateMLCEngine(MODEL_ID,{initProgressCallback:p=>{const pct=Math.max(0,Math.min(100,Math.round((p.progress||0)*100)));$('bar').style.width=pct+'%';status('Descargando/preparando modelo',p.text||pct+'%')}});
   status('IA local lista','Modelo cargado en este navegador.');$('bar').style.width='100%';loadBtn.textContent='IA lista';loadBtn.disabled=true;
   addMessage('paradise','¡Ya estoy acá! 😄 Llama 3.2 de 1B está listo. Podemos conversar y ponerme a prueba.',false);
- }catch(e){engine=null;status('No se pudo cargar la IA',String(e.message||e).slice(0,220));loadBtn.disabled=false;loadBtn.textContent='Reintentar';addMessage('paradise','No pude iniciar el modelo local. No voy a simular que soy una IA: el error fue «'+String(e.message||e).slice(0,180)+'». Revisá la conexión, el espacio libre y que estés usando Chrome con WebGPU habilitado.')}
+ }catch(e){engine=null;status('No se pudo cargar la IA',String(e.message||e).slice(0,220));loadBtn.disabled=false;loadBtn.textContent='Reintentar carga';addMessage('paradise','No pude iniciar el modelo local. No voy a simular que soy una IA: el error fue «'+String(e.message||e).slice(0,180)+'». Revisá la conexión, el espacio libre y que estés usando Chrome con WebGPU habilitado.')}
  finally{busy=false}
 }
 async function send(raw){
@@ -152,14 +156,27 @@ async function send(raw){
   let result=await engine.chat.completions.create({messages,temperature:0.5,top_p:0.85,max_tokens:240});
   let reply=result.choices?.[0]?.message?.content?.trim()||'No pude generar una respuesta esta vez.';
   addMessage('paradise',reply);
- }catch(e){const msg=String(e.message||e);if(/GPUBuffer|mapAsync|external Instance|device lost|device was lost/i.test(msg)){engine=null;loadBtn.disabled=false;loadBtn.textContent='Cargar IA';status('Se perdió la conexión con la GPU','La IA local necesita reiniciarse. Tus recuerdos siguen guardados.')}addMessage('paradise','Tuve un problema al generar la respuesta: '+msg.slice(0,180)+(engine?'':'\nLa IA local se desconectó. Podés recargar la página e intentar cargarla otra vez.'))}
+ }catch(e){
+  const msg=String(e?.message||e||'Error desconocido');
+  const invalid=isInvalidEngineError(e);
+  if(invalid){
+   // La instancia quedó inutilizable: no volver a llamar completions.create() sobre ella.
+   engine=null;
+   loadBtn.disabled=false;
+   loadBtn.textContent='Reiniciar IA';
+   status('La IA necesita reiniciarse','La instancia anterior dejó de ser válida. Tus recuerdos siguen guardados.');
+   addMessage('paradise','Falló el motor local: '+msg.slice(0,180)+'\nLa instancia quedó descartada para evitar reutilizarla. Tocá «Reiniciar IA» para crear una nueva. Si vuelve a fallar, recargá la página antes de intentarlo otra vez.');
+  }else{
+   addMessage('paradise','Tuve un problema al generar la respuesta: '+msg.slice(0,180));
+  }
+ }
  finally{busy=false;input.disabled=false;$('send').disabled=false;if(engine)status('IA local lista','Modelo cargado en este navegador.');input.focus()}
 }
 $('loadBtn').addEventListener('click',loadAI);
 $('memoryBtn').addEventListener('click',()=>addMessage('paradise','Esto es lo que tengo guardado en mi memoria local:\n'+memoryText()));
 $('resetBtn').addEventListener('click',()=>{if(!confirm('¿Empezar un chat nuevo? Los recuerdos y un pequeño contexto reciente se conservan.'))return;history=[];contextHistory=[];chat.innerHTML='';save();addMessage('paradise','¡Nueva charla! Conservo mis recuerdos personales, pero empezamos el contexto de conversación desde cero. 💙',false)});
 form.addEventListener('submit',e=>{e.preventDefault();const v=input.value.trim();if(!v)return;input.value='';send(v)});
-if(history.length)history.forEach(m=>addMessage(m.who,m.text,false));else addMessage('paradise','¡Hola! Soy Paradise 0.4.2 experimental. Tocá «Cargar IA» para descargar e iniciar el modelo local. La primera vez necesitás Internet.');
+if(history.length)history.forEach(m=>addMessage(m.who,m.text,false));else addMessage('paradise','¡Hola! Soy Paradise 0.4.3. Tocá «Cargar IA» para iniciar el modelo local. La primera vez necesitás Internet.');
 status('IA local sin cargar','Primera descarga: requiere Internet y espacio libre.');
 </script>
 </body>
