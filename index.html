@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#f7f4ef">
-<title>Paradise · Chat 0.4.1</title>
+<title>Paradise · Chat 0.4.2 experimental</title>
 <style>
 :root{--bg:#f7f4ef;--panel:#fffdfa;--ink:#302d2a;--muted:#817a72;--accent:#8d9fbd;--accent-dark:#526987;--user:#e7edf5;--line:#e9e2d9;--ok:#47775b;--warn:#9b6b28}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center}
@@ -31,14 +31,14 @@ input:focus{border-color:var(--accent)}button{cursor:pointer}#send{border:0;bord
 <div class="app">
 <header>
   <div class="avatar">P</div>
-  <div class="headcopy"><h1>Paradise</h1><p>Asistente en aprendizaje · versión 0.4.1</p></div>
+  <div class="headcopy"><h1>Paradise</h1><p>Asistente en aprendizaje · versión 0.4.2 experimental</p></div>
   <div class="tools">
     <button class="tool" id="memoryBtn" type="button">Memoria</button>
     <button class="tool" id="resetBtn" type="button">Nuevo chat</button>
   </div>
 </header>
 <section class="status" aria-live="polite">
-  <div><strong id="stateTitle">IA local sin cargar</strong> · <span id="stateText">Qwen 2.5 de 0.5B se descarga la primera vez.</span>
+  <div><strong id="stateTitle">IA local sin cargar</strong> · <span id="stateText">Llama 3.2 de 1B se descarga la primera vez.</span>
   <button id="loadBtn" type="button">Cargar IA</button></div>
   <div id="progress"><div id="bar"></div></div>
 </section>
@@ -52,8 +52,8 @@ input:focus{border-color:var(--accent)}button{cursor:pointer}#send{border:0;bord
 <script type="module">
 const $ = id => document.getElementById(id);
 const chat=$('chat'), form=$('form'), input=$('message'), loadBtn=$('loadBtn');
-const MODEL_ID='Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
-const MEM_KEY='paradise_memory_v03', CHAT_KEY='paradise_chat_v03', CONTEXT_KEY='paradise_context_v033';
+const MODEL_ID='Llama-3.2-1B-Instruct-q4f16_1-MLC';
+const MEM_KEY='paradise_memory_v03', CHAT_KEY='paradise_chat_v042_llama', CONTEXT_KEY='paradise_context_v042_llama';
 const emptyMemory={userName:'',facts:[],likes:[],dislikes:[],messages:0};
 function load(key,fallback){try{const v=localStorage.getItem(key);return v?JSON.parse(v):structuredClone(fallback)}catch{return structuredClone(fallback)}}
 let memory=load(MEM_KEY,emptyMemory), history=load(CHAT_KEY,[]), contextHistory=load(CONTEXT_KEY,[]), engine=null, busy=false;
@@ -102,9 +102,9 @@ function deterministic(raw){
  const t=norm(raw).replace(/[¿?¡!.,;:]/g,'').replace(/\s+/g,' ').trim();
  // Identidad y capacidades se responden sin pedirle al modelo que improvise.
  if(/^(quien sos|quien eres|quien es|que sos|que eres|como te llamas|cual es tu nombre|quien es paradise)$/.test(t))
-  return 'Soy Paradise, una asistente virtual en desarrollo y parte de un proyecto personal. Mi modelo de lenguaje local es Qwen 2.5. No soy Dina ni fui creada por Anthropic. 😊';
+  return 'Soy Paradise, una asistente virtual en desarrollo y parte de un proyecto personal. Mi modelo de lenguaje local es Llama 3.2. No soy Dina ni fui creada por Anthropic. 😊';
  if(/^(quien te creo|quien te desarrollo|quien te hizo|quien es tu creador|de que empresa sos)$/.test(t))
-  return 'Soy Paradise, un proyecto personal en desarrollo. No fui creada por Anthropic ni por otra empresa de asistentes: funciono con el modelo local Qwen 2.5 integrado en este proyecto.';
+  return 'Soy Paradise, un proyecto personal en desarrollo. No fui creada por Anthropic ni por otra empresa de asistentes: funciono con el modelo local Llama 3.2 integrado en este proyecto.';
  if(/^(que podes hacer|que puedes hacer|cuales son tus funciones|que funciones tenes|que funciones tienes|para que servis|que sabes hacer)$/.test(t))
   return 'Puedo conversar usando el modelo local cuando está cargado, recordar algunos datos que me compartís, mostrar mis recuerdos y resolver cuentas aritméticas básicas. También puedo decirte la fecha y la hora. Todavía no navego por Internet ni controlo el teléfono.';
  if(/^(como estas|como andas)$/.test(t))
@@ -120,7 +120,7 @@ function deterministic(raw){
  return null;
 }
 function systemPrompt(){
- return `Sos Paradise, una asistente virtual en desarrollo dentro de un proyecto personal. Tu modelo de lenguaje es Qwen 2.5 ejecutado localmente.
+ return `Sos Paradise, una asistente virtual en desarrollo dentro de un proyecto personal. Tu modelo de lenguaje es Llama 3.2 de 1B ejecutado localmente.
 
 Hablás en español rioplatense natural, con un tono cálido, extrovertido y entusiasta.
 
@@ -133,11 +133,11 @@ async function loadAI(){
  if(engine||busy)return;busy=true;loadBtn.disabled=true;loadBtn.textContent='Cargando...';$('progress').style.display='block';$('bar').style.width='0%';
  try{
   if(!('gpu' in navigator)){throw new Error('Este navegador no expone WebGPU. Probá con Chrome actualizado.')}
-  status('Preparando IA local','Qwen 2.5 de 0.5B. La primera descarga puede tardar.');
+  status('Preparando IA local','Llama 3.2 de 1B. La primera descarga puede tardar.');
   const {CreateMLCEngine}=await import('https://esm.run/@mlc-ai/web-llm');
   engine=await CreateMLCEngine(MODEL_ID,{initProgressCallback:p=>{const pct=Math.max(0,Math.min(100,Math.round((p.progress||0)*100)));$('bar').style.width=pct+'%';status('Descargando/preparando modelo',p.text||pct+'%')}});
   status('IA local lista','Modelo cargado en este navegador.');$('bar').style.width='100%';loadBtn.textContent='IA lista';loadBtn.disabled=true;
-  addMessage('paradise','¡Ya estoy acá! 😄 Qwen 2.5 de 0.5B está listo. Podemos conversar y ponerme a prueba.',false);
+  addMessage('paradise','¡Ya estoy acá! 😄 Llama 3.2 de 1B está listo. Podemos conversar y ponerme a prueba.',false);
  }catch(e){engine=null;status('No se pudo cargar la IA',String(e.message||e).slice(0,220));loadBtn.disabled=false;loadBtn.textContent='Reintentar';addMessage('paradise','No pude iniciar el modelo local. No voy a simular que soy una IA: el error fue «'+String(e.message||e).slice(0,180)+'». Revisá la conexión, el espacio libre y que estés usando Chrome con WebGPU habilitado.')}
  finally{busy=false}
 }
@@ -159,7 +159,7 @@ $('loadBtn').addEventListener('click',loadAI);
 $('memoryBtn').addEventListener('click',()=>addMessage('paradise','Esto es lo que tengo guardado en mi memoria local:\n'+memoryText()));
 $('resetBtn').addEventListener('click',()=>{if(!confirm('¿Empezar un chat nuevo? Los recuerdos y un pequeño contexto reciente se conservan.'))return;history=[];contextHistory=[];chat.innerHTML='';save();addMessage('paradise','¡Nueva charla! Conservo mis recuerdos personales, pero empezamos el contexto de conversación desde cero. 💙',false)});
 form.addEventListener('submit',e=>{e.preventDefault();const v=input.value.trim();if(!v)return;input.value='';send(v)});
-if(history.length)history.forEach(m=>addMessage(m.who,m.text,false));else addMessage('paradise','¡Hola! Soy Paradise 0.4.1. Tocá «Cargar IA» para descargar e iniciar el modelo local. La primera vez necesitás Internet.');
+if(history.length)history.forEach(m=>addMessage(m.who,m.text,false));else addMessage('paradise','¡Hola! Soy Paradise 0.4.2 experimental. Tocá «Cargar IA» para descargar e iniciar el modelo local. La primera vez necesitás Internet.');
 status('IA local sin cargar','Primera descarga: requiere Internet y espacio libre.');
 </script>
 </body>
